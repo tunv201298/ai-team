@@ -1,0 +1,96 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "🤖 AI Team — Run Pipeline (project-aware)",
+      "type": "shell",
+      "command": "python team_pipeline.py",
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "presentation": {
+        "echo": true,
+        "reveal": "always",
+        "focus": true,
+        "panel": "dedicated",
+        "showReuseMessage": false,
+        "clear": true
+      },
+      "options": {
+        "cwd": "${workspaceFolder}/ai-team"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "🚀 AI Team — Quick task (nhập inline)",
+      "type": "shell",
+      "command": "python team_pipeline.py \"${input:taskDescription}\"",
+      "group": "build",
+      "presentation": {
+        "echo": true,
+        "reveal": "always",
+        "focus": true,
+        "panel": "dedicated",
+        "showReuseMessage": false,
+        "clear": true
+      },
+      "options": {
+        "cwd": "${workspaceFolder}/ai-team"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "🔄 AI Team — Reload project context",
+      "type": "shell",
+      "command": "python context_loader.py",
+      "group": "build",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      },
+      "options": {
+        "cwd": "${workspaceFolder}/ai-team"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "📦 AI Team — Install dependencies",
+      "type": "shell",
+      "command": "pip install -r requirements.txt",
+      "group": "build",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      },
+      "options": {
+        "cwd": "${workspaceFolder}/ai-team"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "🧹 AI Team — Clear output",
+      "type": "shell",
+      "command": "python -c \"import glob, os; [os.remove(f) for f in glob.glob('output/*.md') + glob.glob('output/*.json') + glob.glob('output/*.py')]; print('✅ Cleared')\"",
+      "group": "build",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared"
+      },
+      "options": {
+        "cwd": "${workspaceFolder}/ai-team"
+      },
+      "problemMatcher": []
+    }
+  ],
+  "inputs": [
+    {
+      "id": "taskDescription",
+      "type": "promptString",
+      "description": "Mô tả task/feature cần implement trong project tas",
+      "default": "Thêm tính năng export báo cáo ra file Excel"
+    }
+  ]
+}

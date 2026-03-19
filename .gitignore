@@ -1,0 +1,17 @@
+# Secrets
+.env
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+venv/
+.venv/
+
+# Output (không commit output của AI)
+output/
+
+# OS
+.DS_Store
+Thumbs.db

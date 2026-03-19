@@ -1,0 +1,6 @@
+# Viết task của bạn vào file này
+# Các dòng bắt đầu bằng # sẽ bị bỏ qua.
+# Hãy dùng markdown để format cho rõ ràng nếu cần.
+
+Task:
+Cập nhật README của dự án và làm gọn config hệ thống.
