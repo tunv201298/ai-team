@@ -23,10 +23,10 @@ SCRIPT_DIR = Path(__file__).parent
 load_dotenv(SCRIPT_DIR / ".env")
 
 sys.path.insert(0, str(SCRIPT_DIR))
-from llm_client import call_llm
+from llm_client import call_llm, get_model_chain
 
-TASK_FILE  = SCRIPT_DIR / "task.txt"
-MODEL      = os.getenv("ACTIVE_MODEL", "claude-3-5-sonnet-20241022")
+TASK_FILE   = SCRIPT_DIR / "task.txt"
+MODEL_CHAIN = get_model_chain()   # list models, auto-fallback khi hết quota
 
 # ─────────────────────────────────────────
 # COLORS
@@ -128,31 +128,30 @@ def read_ticket_from_file(filepath: str) -> str:
 # API CALL
 # ─────────────────────────────────────────
 async def generate_task(ticket_content: str) -> str:
-    prompt = f"Phân tích ticket sau:\n\n=== TICKET ===\n{ticket_content}\n=== END TICKET ===\n\nSinh file task.txt theo format yêu cầu. Thay string DATETIME bằng: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}"
+    prompt = (
+        f"Phân tích ticket sau:\n\n=== TICKET ===\n{ticket_content}\n=== END TICKET ===\n\n"
+        f"Sinh file task.txt theo format yêu cầu. Thay string DATETIME bằng: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}"
+    )
     
-    log(f"AI đang phân tích ticket (Model: {MODEL})...", C.YELLOW)
-    for attempt in range(3):
-        try:
-            result = await call_llm(
-                model=MODEL,
-                system_prompt=GENERATOR_SYSTEM,
-                user_prompt=prompt,
-                temperature=0.3,
-                max_tokens=2048
-            )
-            
-            # Sometime bots like to wrap it in markdown codeblocks
-            result = result.strip()
-            if result.startswith("```"):
-                lines = result.split("\\n")
-                if len(lines) > 2 and lines[-1].strip() == "```":
-                    result = "\\n".join(lines[1:-1])
-            return result
-        except BaseException as e:
-             log(f"Lỗi gọi API ({MODEL}): {e}. Thử lại... ({attempt+1}/3)", C.YELLOW)
-             await asyncio.sleep(5)
-            
-    raise RuntimeError(f"Hệ thống API gọi Model {MODEL} thất bại sau 3 lần chạy.")
+    chain_str = " → ".join(MODEL_CHAIN)
+    log(f"AI đang phân tích ticket... | Model chain: {chain_str}", C.YELLOW)
+    
+    result, model_used = await call_llm(
+        model_chain=MODEL_CHAIN,
+        system_prompt=GENERATOR_SYSTEM,
+        user_prompt=prompt,
+        temperature=0.3,
+        max_tokens=2048,
+        label="gen-task",
+    )
+    result = result.strip()
+    # Xoá markdown wrapper nếu AI bao trong ```
+    if result.startswith("```"):
+        lines = result.splitlines()
+        if lines[-1].strip() == "```":
+            result = "\n".join(lines[1:-1])
+    log(f"OK: task.txt được sinh bởi {model_used}", C.GREEN)
+    return result
 
 # ─────────────────────────────────────────
 # REVIEW & CONFIRM
@@ -255,21 +254,43 @@ async def main(ticket_source: str | None = None):
     log(f"\nĐã lưu task mới tại: {TASK_FILE}", C.GREEN)
 
     if run_now:
-        log("\nChạy team pipeline...", C.CYAN)
-        pipeline = SCRIPT_DIR / "team_pipeline.py"
-        os.system(f'python "{pipeline}"')
+        log("\nChuyển sang chạy pipeline...", C.CYAN)
+        os.system(f'ai-team')
     else:
         log("\nMở file trong VS Code để kiểm tra...", C.CYAN)
         os.system(f'code "{TASK_FILE}"')
         print()
-        log("Nếu task.txt OK, chạy lệnh: ", C.WHITE)
-        log("  python team_pipeline.py", C.CYAN)
+        log("Sau khi review xong, chạy:", C.WHITE)
+        log("  ai-team", C.CYAN)
 
 def parse_args():
-    p = argparse.ArgumentParser(description="Sinh task.txt từ mô tả/ticket")
-    p.add_argument("--ticket", type=str, help="Absolute path đến file text chứa ticket")
+    p = argparse.ArgumentParser(
+        prog="ai-gen",
+        description="Sinh task.txt chuẩn từ ticket/user story",
+        epilog="""
+Ví dụ:
+  ai-gen                        # dán ticket interactive
+  ai-gen --ticket jira.md       # đọc từ file
+  ai-gen --models gemini-2.5-pro,claude-3-5-sonnet-20241022
+"""
+    )
+    p.add_argument("--ticket", type=str, help="Path đến file chứa nội dung ticket")
+    p.add_argument("--models", type=str, help="Override model chain (phân cách bằng dấu phẩy)")
     return p.parse_args()
 
-if __name__ == "__main__":
+
+async def _main(args):
+    global MODEL_CHAIN
+    if args.models:
+        MODEL_CHAIN = [m.strip() for m in args.models.split(",") if m.strip()]
+    await main(ticket_source=args.ticket)
+
+
+def main_cli():
+    """Entry point cho lệnh `ai-gen` (pyproject.toml)."""
     args = parse_args()
-    asyncio.run(main(ticket_source=args.ticket))
+    asyncio.run(_main(args))
+
+
+if __name__ == "__main__":
+    main_cli()

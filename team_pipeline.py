@@ -39,10 +39,12 @@ from roles import (
 # ─────────────────────────────────────────
 # CONFIG
 # ─────────────────────────────────────────
-MODEL      = os.getenv("ACTIVE_MODEL", "claude-3-5-sonnet-20241022")
-MAX_TOKENS = 4096
-OUTPUT_DIR = SCRIPT_DIR / "output"
-TASK_FILE  = SCRIPT_DIR / "task.txt"
+from llm_client import get_model_chain
+
+MODEL_CHAIN = get_model_chain()    # danh sách models theo thứ tự fallback
+MAX_TOKENS  = 4096
+OUTPUT_DIR  = SCRIPT_DIR / "output"
+TASK_FILE   = SCRIPT_DIR / "task.txt"
 OUTPUT_DIR.mkdir(exist_ok=True)
 
 # ─────────────────────────────────────────
@@ -71,6 +73,12 @@ def section(stage_name: str, desc: str, roles: list[str]):
     print(f"\n{C.BOLD}{C.CYAN}── {stage_name}: {desc}{C.RESET}", flush=True)
     print(f"{C.GRAY}   Roles: {role_names}{C.RESET}\n", flush=True)
 
+def show_model_chain():
+    """Hiển thị model chain hiện tại."""
+    chain_str = " → ".join(MODEL_CHAIN)
+    print(f"{C.GRAY}Model chain: {C.CYAN}{chain_str}{C.RESET}")
+    print(f"{C.GRAY}(Tự động fallback sang model tiếp theo nếu hết quota){C.RESET}\n")
+
 
 # ─────────────────────────────────────────
 # READ TASK FROM FILE
@@ -93,31 +101,19 @@ def preview_task(task: str):
         log(f"  ... (+{len(lines)-5} dòng)", C.GRAY)
 
 # ─────────────────────────────────────────
-# CORE: CALL LLM API
+# CORE: CALL LLM API (với model chain fallback)
 # ─────────────────────────────────────────
 async def call_role(role_id: str, system_prompt: str, user_prompt: str) -> str:
     role = get_role(role_id)
-    
-    for attempt in range(5):
-        try:
-            result = await call_llm(
-                model=MODEL,
-                system_prompt=system_prompt,
-                user_prompt=user_prompt,
-                temperature=0.4,
-                max_tokens=MAX_TOKENS
-            )
-            return result
-        except BaseException as e:
-            err = str(e).lower()
-            if "rate limit" in err or "overloaded" in err or "429" in err or "quota" in err:
-                wait = 20 * (attempt + 1)
-                log(f"{role.emoji} API Rate limit / Overload ({MODEL}). Chờ {wait}s...", C.YELLOW)
-                await asyncio.sleep(wait)
-            else:
-                log(f"{role.emoji} Lỗi: {e}", C.RED)
-                raise
-    raise RuntimeError(f"Role {role_id} thất bại sau 5 lần thử với Model {MODEL}")
+    result, model_used = await call_llm(
+        model_chain=MODEL_CHAIN,
+        system_prompt=system_prompt,
+        user_prompt=user_prompt,
+        temperature=0.4,
+        max_tokens=MAX_TOKENS,
+        label=role.name,
+    )
+    return result
 
 def save(filename: str, content: str) -> Path:
     path = OUTPUT_DIR / filename
@@ -164,7 +160,7 @@ async def run_pipeline(task: str, project_path: Path):
 
     header(f"AI TEAM ORCHESTRATOR  x  {project_name}")
     log(f"Project : {project_path}", C.CYAN)
-    log(f"Model   : {MODEL}", C.GRAY)
+    show_model_chain()
 
     all_roles = STAGE_PLAN + STAGE_PARALLEL + STAGE_REVIEW + STAGE_FINALIZE
     log(f"Pipeline: {len(all_roles)} agents tham gia\n", C.GRAY)
@@ -303,31 +299,39 @@ Verdict   : {verdict}
 # ENTRY POINT
 # ─────────────────────────────────────────
 def parse_args():
-    p = argparse.ArgumentParser()
-    p.add_argument("--project", type=str, help="Absolute path đến thư mục dự án")
-    p.add_argument("--task-file", type=str, help="Path đến task.txt")
-    p.add_argument("--model", type=str, help="Claude Model tên riêng")
+    p = argparse.ArgumentParser(
+        prog="ai-team",
+        description="AI Dev Team Orchestrator",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""
+Ví dụ:
+  ai-team                              # dùng PROJECT_PATH và model từ .env
+  ai-team --project /path/to/project   # chỉ định project thủ công
+  ai-team --task-file issue.txt        # dùng file task khác
+  ai-team --models claude-3-5-sonnet-20241022,gemini-2.5-pro
+"""
+    )
+    p.add_argument("--project",   type=str, help="Đường dẫn tuyệt đối đến thư mục dự án")
+    p.add_argument("--task-file", type=str, help="Path đến file task (mặc định: task.txt)")
+    p.add_argument("--models",    type=str, help="Override model chain: 'claude-3-5-sonnet-20241022,gemini-2.5-pro'")
     return p.parse_args()
 
 
-if __name__ == "__main__":
-    args = parse_args()
-
-    if args.model:
-        MODEL = args.model
+def _resolve_and_run(args):
+    global MODEL_CHAIN
+    if args.models:
+        MODEL_CHAIN = [m.strip() for m in args.models.split(",") if m.strip()]
 
     if args.project:
         project_path = Path(args.project)
     else:
-        # Lấy từ thư mục gốc context_loader hoặc hỏi prompt
-        print(f"\n{C.BOLD}{C.PURPLE}AI Boilerplate Pipeline — {SCRIPT_DIR}{C.RESET}")
-        print(f"[{C.GRAY}1{C.RESET}] Lấy default project path từ config ({PROJECT_PATH})")
+        print(f"\n{C.BOLD}{C.PURPLE}AI Team Orchestrator — {SCRIPT_DIR}{C.RESET}")
+        show_model_chain()
+        print(f"[{C.GRAY}1{C.RESET}] Dùng project mặc định: {C.CYAN}{PROJECT_PATH}{C.RESET}")
         print(f"[{C.GRAY}2{C.RESET}] Nhập đường dẫn thủ công")
-        choice = input(f"{C.CYAN}Chọn (1 hoặc 2) [Mặc định 1]:{C.RESET} ").strip()
-        
+        choice = input(f"{C.CYAN}Chọn (1/2) [mặc định 1]: {C.RESET}").strip()
         if choice == "2":
-            custom_path = input(f"{C.CYAN}Đường dẫn tuyệt đối:{C.RESET} ").strip()
-            project_path = Path(custom_path)
+            project_path = Path(input(f"{C.CYAN}Đường dẫn tuyệt đối: {C.RESET}").strip())
         else:
             project_path = PROJECT_PATH
 
@@ -339,22 +343,32 @@ if __name__ == "__main__":
     task      = read_task_file(task_file)
 
     if not task:
-        print(f"\n{C.YELLOW}task.txt trống — mở file để viết lệnh cho AI:{C.RESET}")
-        print(f"{C.CYAN}  {task_file}{C.RESET}\n")
+        print(f"\n{C.YELLOW}task.txt trống — hãy viết task hoặc tạo từ ticket:{C.RESET}")
+        print(f"  ai-gen          ← Tạo task từ ticket")
+        print(f"  code {task_file} ← Mở để sửa thủ công")
         sys.exit(0)
 
-    print(f"\n{C.BOLD}Chuẩn bị thực thi cho Project:{C.RESET} {project_path.name}")
+    print(f"\n{C.BOLD}Project:{C.RESET} {project_path.name}  |  Task file: {task_file.name}")
     print(f"{C.GRAY}{'-'*55}{C.RESET}")
     for line in task.splitlines()[:5]:
         print(f"  {C.GRAY}{line[:75]}{C.RESET}")
     print(f"{C.GRAY}{'-'*55}{C.RESET}")
 
-    confirm = input(f"\n{C.CYAN}Bắt đầu chạy pipeline? (Enter=Yes / n=No):{C.RESET} ").strip().lower()
+    confirm = input(f"\n{C.CYAN}Bắt đầu chạy pipeline? (Enter=Yes / n=No): {C.RESET}").strip().lower()
     if confirm == "n":
         sys.exit(0)
 
     try:
         asyncio.run(run_pipeline(task, project_path))
     except KeyboardInterrupt:
-        print(f"\n{C.RED}Pipeline bị gián đoạn bỏ lỡ.{C.RESET}")
+        print(f"\n{C.RED}Pipeline bị gián đoạn.{C.RESET}")
         sys.exit(1)
+
+
+def main_cli():
+    """Entry point cho lệnh `ai-team` (pyproject.toml)."""
+    _resolve_and_run(parse_args())
+
+
+if __name__ == "__main__":
+    main_cli()

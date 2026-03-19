@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.backends.legacy:build"
+
+[project]
+name = "ai-team"
+version = "1.0.0"
+description = "AI Dev Team Orchestrator Boilerplate"
+requires-python = ">=3.11"
+dependencies = [
+    "anthropic>=0.20.0",
+    "google-generativeai>=0.4.0",
+    "openai>=1.0.0",
+    "python-dotenv>=1.0.0",
+]
+
+[project.scripts]
+ai-team  = "team_pipeline:main_cli"
+ai-gen   = "gen_task:main_cli"
+ai-ctx   = "context_loader:main_cli"
+
+[tool.setuptools.packages.find]
+where = ["."]

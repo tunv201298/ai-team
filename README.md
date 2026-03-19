@@ -42,11 +42,21 @@ D:\ai-team\                   ← Thư mục này (AI Team engine boilerplate)
 pip install -r requirements.txt
 ```
 
-**2. Tạo file `.env`**
-Copy từ `.env.example` hoặc tạo file:
+**2. Cài đặt CLI commands** *(chỉ cần chạy 1 lần)*
+```bash
+pip install -e .
+# Sau đó bạn có thể gõ `ai-team` và `ai-gen` từ bất kỳ đâu trong terminal
+```
+
+**3. Tạo file `.env`** (copy từ `.env.example`)
 ```env
-ACTIVE_MODEL=claude-3-5-sonnet-20241022
-# Bạn có thể đổi sang: gemini-2.5-pro, gpt-4o, deepseek-chat, v.v.
+# Đường dẫn đến dự án cần AI đọc code
+# Windows:  PROJECT_PATH=C:\Users\yourname\projects\my-app
+# Mac/Linux: PROJECT_PATH=/home/yourname/projects/my-app
+PROJECT_PATH=/path/to/your/project
+
+# Model chain: fallback từ trái sang phải khi hết quota
+ACTIVE_MODEL=claude-3-5-sonnet-20241022,gemini-2.5-pro,gpt-4o
 
 ANTHROPIC_API_KEY=sk-ant-...
 GEMINI_API_KEY=AIzaSyB...
@@ -54,17 +64,19 @@ OPENAI_API_KEY=sk-proj-...
 DEEPSEEK_API_KEY=sk-deepseek-...
 ```
 
-**3. Cấu hình đường dẫn Project (`context_loader.py`)**
-Mở `context_loader.py` và sửa biến `PROJECT_PATH` đến thư mục dự án bạn muốn AI đọc code mẫu:
-```python
-PROJECT_PATH = Path(r"D:\my-awesome-project")
-```
-
 ---
 
 ## Cách sử dụng
 
-Có 2 cách để ra lệnh cho đội AI:
+Sau khi đã chạy `pip install -e .`, bạn có 3 lệnh mới:
+
+| Lệnh | Mô tả |
+|-------|---------|
+| `ai-team` | Chạy pipeline chính (PM → Dev → Tech Lead → QA) |
+| `ai-gen`  | Tạo `task.txt` từ ticket thô |
+| `ai-gen --ticket jira.md` | Đọc ticket từ file |
+| `ai-team --models claude-3-5-sonnet-20241022,gemini-2.5-pro` | Override model chain tạm thời |
+| `ai-team --project /path/to/project` | Chỉ định project khác thủ công |
 
 ### Cách 1: Tự viết task
 Mở file `task.txt`, nhập thủ công các yêu cầu chi tiết. Sau đó chạy:

@@ -7,13 +7,19 @@ Context Loader
 import os
 import json
 from pathlib import Path
+from dotenv import load_dotenv
+
+# Nạp .env từ cùng thư mục với script này
+load_dotenv(Path(__file__).parent / ".env")
 
 # ─────────────────────────────────────────
-# CẤU HÌNH — Chỉnh sửa phần này
+# CẤU HÌNH — Đặt PROJECT_PATH trong .env
 # ─────────────────────────────────────────
 
-# Thư mục dự án thực tế cần đọc
-PROJECT_PATH = Path(r"D:\tas")
+# Đọc từ biến môi trường PROJECT_PATH trong .env
+# Fallback về thư mục hiện tại nếu không set
+_raw_path = os.getenv("PROJECT_PATH", ".")
+PROJECT_PATH = Path(_raw_path)
 
 # Các thư mục/file KHÔNG đọc (quá lớn hoặc không cần thiết)
 IGNORE_DIRS = {
